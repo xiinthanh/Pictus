@@ -5,6 +5,11 @@ import {
   dockAt,
   DRAG_THRESHOLD_PX,
   EDGE_ZONE_PX,
+  FLOAT_COMPACT_WIDTH_PX,
+  FLOAT_GRIP_TOP_PX,
+  FLOAT_PREVIEW_HEIGHT_PX,
+  FLOAT_WIDTH_PX,
+  floatGrab,
   floatPositionAt,
   isPastDragThreshold,
   parseToolbarPrefs,
@@ -91,6 +96,16 @@ describe('dockAt', () => {
     expect(dockAt(30, 10, area)).toBe('top');
   });
 
+  it('keeps the current edge while the pointer is still in its zone, even nearer another edge in a corner', () => {
+    // The grip of a toolbar docked on top sits in the top-left corner, nearer the left edge.
+    expect(dockAt(19, 29, area, 'top')).toBe('top');
+    expect(dockAt(29, 19, area, 'left')).toBe('left');
+  });
+
+  it('leaves the current edge once the pointer is outside its zone', () => {
+    expect(dockAt(19, EDGE_ZONE_PX + 1, area, 'top')).toBe('left');
+  });
+
   it('docks to the nearest edge when the pointer is outside the area', () => {
     expect(dockAt(500, -40, area)).toBe('top');
     expect(dockAt(1100, 300, area)).toBe('right');
@@ -148,5 +163,44 @@ describe('floatPositionAt', () => {
 
   it('never saves a position left of or above the area', () => {
     expect(floatPositionAt(10, 10, start, area)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('floatGrab', () => {
+  const vertical = {
+    x: 0,
+    y: 0,
+    offsetX: 30,
+    offsetY: 15,
+    width: 92,
+    height: 480,
+    isHorizontal: false,
+    gripY: 6,
+    pointerId: 1,
+  };
+  const horizontal = { ...vertical, offsetX: 18, offsetY: 30, width: 1000, height: 60, isHorizontal: true };
+
+  it('keeps the grab of a toolbar that is already vertical', () => {
+    expect(floatGrab(vertical, false, 0)).toEqual({ offsetX: 30, offsetY: 15, width: 92, height: 480 });
+  });
+
+  it('sizes a horizontal bar dragged to float as the vertical toolbar it becomes', () => {
+    const grab = floatGrab(horizontal, false, 500);
+    expect([grab.width, grab.height]).toEqual([FLOAT_WIDTH_PX, 500]);
+  });
+
+  it('uses the compact width when the toolbar shows icons only', () => {
+    expect(floatGrab(horizontal, true, 500).width).toBe(FLOAT_COMPACT_WIDTH_PX);
+  });
+
+  it('puts the grip of the floating toolbar under the pointer', () => {
+    expect(floatGrab(horizontal, false, 500)).toMatchObject({
+      offsetX: FLOAT_WIDTH_PX / 2,
+      offsetY: FLOAT_GRIP_TOP_PX + 6,
+    });
+  });
+
+  it('falls back to a typical height before the toolbar has ever floated', () => {
+    expect(floatGrab(horizontal, false, 0).height).toBe(FLOAT_PREVIEW_HEIGHT_PX);
   });
 });

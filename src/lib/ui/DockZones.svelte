@@ -3,34 +3,52 @@
   import {
     dockAt,
     EDGE_ZONE_PX,
+    floatGrab,
     floatPositionAt,
     isPastDragThreshold,
     type ToolbarDock,
     type ToolbarDragStart,
+    type ToolbarGrab,
   } from './toolbarLayout';
 
-  let { area, start, onend }: { area: HTMLElement; start: ToolbarDragStart; onend: () => void } = $props();
+  let {
+    area,
+    start,
+    lastFloatHeight,
+    onend,
+  }: { area: HTMLElement; start: ToolbarDragStart; lastFloatHeight: number; onend: () => void } = $props();
 
   const EDGES: readonly ToolbarDock[] = ['left', 'right', 'top', 'bottom'];
 
   /** Null until the pointer moves past the drag threshold, so a plain click or double-click changes nothing. */
-  let drag = $state<{ dock: ToolbarDock; ghostX: number; ghostY: number; float: { x: number; y: number } } | null>(
-    null,
-  );
+  let drag = $state<{
+    dock: ToolbarDock;
+    ghostX: number;
+    ghostY: number;
+    ghost: ToolbarGrab;
+    float: { x: number; y: number };
+  } | null>(null);
 
   function onpointermove(e: PointerEvent) {
+    if (e.pointerId !== start.pointerId) return;
     if (!drag && !isPastDragThreshold(start, e.clientX, e.clientY)) return;
     const rect = area.getBoundingClientRect();
+    const dock = dockAt(e.clientX, e.clientY, rect, app.toolbar.dock);
+    const asFloat = floatGrab(start, app.toolbar.isCompact, lastFloatHeight);
+    // Near an edge the ghost keeps the toolbar's current shape; in the middle it previews the floating one.
+    const ghost: ToolbarGrab = dock === 'float' ? asFloat : start;
     drag = {
-      dock: dockAt(e.clientX, e.clientY, rect),
+      dock,
       // The ghost is not clamped: a full-width bar would otherwise be stuck at the left edge.
-      ghostX: e.clientX - start.offsetX - rect.left,
-      ghostY: e.clientY - start.offsetY - rect.top,
-      float: floatPositionAt(e.clientX, e.clientY, start, rect),
+      ghostX: e.clientX - ghost.offsetX - rect.left,
+      ghostY: e.clientY - ghost.offsetY - rect.top,
+      ghost,
+      float: floatPositionAt(e.clientX, e.clientY, asFloat, rect),
     };
   }
 
-  function onpointerup() {
+  function onpointerup(e: PointerEvent) {
+    if (e.pointerId !== start.pointerId) return;
     if (drag) {
       const isFloat = drag.dock === 'float';
       app.setToolbar({
@@ -44,7 +62,14 @@
   }
 </script>
 
-<svelte:window {onpointermove} {onpointerup} onpointercancel={onend} onblur={onend} />
+<svelte:window
+  {onpointermove}
+  {onpointerup}
+  onpointercancel={(e) => {
+    if (e.pointerId === start.pointerId) onend();
+  }}
+  onblur={onend}
+/>
 
 <div class="overlay" class:dragging={drag} style:--zone="{EDGE_ZONE_PX}px" aria-hidden="true">
   {#if drag}
@@ -56,8 +81,8 @@
       class:hot={drag.dock === 'float'}
       style:left="{drag.ghostX}px"
       style:top="{drag.ghostY}px"
-      style:width="{start.width}px"
-      style:height="{start.height}px"
+      style:width="{drag.ghost.width}px"
+      style:height="{drag.ghost.height}px"
     ></div>
   {/if}
 </div>

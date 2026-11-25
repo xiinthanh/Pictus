@@ -27,6 +27,20 @@ export interface ToolbarDragStart {
   offsetY: number;
   width: number;
   height: number;
+  /** The toolbar was a horizontal bar (top or bottom dock) when the drag began. */
+  isHorizontal: boolean;
+  /** Pointer position from the top of the grip button. */
+  gripY: number;
+  /** The pointer that pressed the grip; other fingers or pens must not move or drop the toolbar. */
+  pointerId: number;
+}
+
+/** Where the pointer holds the toolbar during a drag and the toolbar's size, for the drop preview. */
+export interface ToolbarGrab {
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
 }
 
 export const TOOLBAR_PREFS_KEY = 'pictus.toolbar';
@@ -36,6 +50,14 @@ export const DEFAULT_TOOLBAR_PREFS: Readonly<ToolbarPrefs> = { dock: 'top', floa
 export const EDGE_ZONE_PX = 56;
 /** How far (px) the pointer must move before a press on the grip becomes a drag, so a double-click is not a drag. */
 export const DRAG_THRESHOLD_PX = 4;
+
+// The floating toolbar is always vertical. These match the `nav` rules in Toolbar.svelte (width,
+// compact width, and border + top padding above the grip); change both together.
+export const FLOAT_WIDTH_PX = 92;
+export const FLOAT_COMPACT_WIDTH_PX = 56;
+export const FLOAT_GRIP_TOP_PX = 9;
+/** Rough height of the vertical toolbar, for the drop preview before it has floated this session. */
+export const FLOAT_PREVIEW_HEIGHT_PX = 420;
 
 const DOCKS: readonly ToolbarDock[] = ['left', 'right', 'top', 'bottom', 'float'];
 
@@ -65,8 +87,12 @@ export function parseToolbarPrefs(json: string | null): ToolbarPrefs {
   };
 }
 
-/** The edge the pointer is within EDGE_ZONE_PX of (the closest one in a corner), or 'float' in the middle. */
-export function dockAt(x: number, y: number, area: AreaRect): ToolbarDock {
+/**
+ * The edge the pointer is within EDGE_ZONE_PX of (the closest one in a corner), or 'float' in the
+ * middle. While the pointer is still in the zone of `current`, that edge wins: the grip sits in a
+ * corner, so a small slip would otherwise snap the toolbar to the neighbouring edge.
+ */
+export function dockAt(x: number, y: number, area: AreaRect, current?: ToolbarDock): ToolbarDock {
   // Distances are negative outside the area, so a pointer outside snaps to the edge it left by.
   const distances: [ToolbarDock, number][] = [
     ['left', x - area.left],
@@ -74,6 +100,8 @@ export function dockAt(x: number, y: number, area: AreaRect): ToolbarDock {
     ['top', y - area.top],
     ['bottom', area.top + area.height - y],
   ];
+  const kept = distances.find(([edge, distance]) => edge === current && distance <= EDGE_ZONE_PX);
+  if (kept) return kept[0];
   const [edge, distance] = distances.reduce((best, d) => (d[1] < best[1] ? d : best));
   return distance <= EDGE_ZONE_PX ? edge : 'float';
 }
@@ -92,19 +120,37 @@ export function clampToArea(
 }
 
 /** True once the pointer has moved more than DRAG_THRESHOLD_PX from where the grip was pressed. */
-export function isPastDragThreshold(start: ToolbarDragStart, x: number, y: number): boolean {
+export function isPastDragThreshold(start: { x: number; y: number }, x: number, y: number): boolean {
   return Math.hypot(x - start.x, y - start.y) > DRAG_THRESHOLD_PX;
+}
+
+/**
+ * The grab for dropping the toolbar as a floating one. A vertical toolbar floats at the size it has,
+ * but a top/bottom bar becomes the vertical toolbar, so the preview takes that size and the pointer
+ * moves to the grip at its top. `lastFloatHeight` is the floating toolbar's last measured height (0 if unknown).
+ */
+export function floatGrab(start: ToolbarDragStart, isCompact: boolean, lastFloatHeight: number): ToolbarGrab {
+  if (!start.isHorizontal) {
+    return { offsetX: start.offsetX, offsetY: start.offsetY, width: start.width, height: start.height };
+  }
+  const width = isCompact ? FLOAT_COMPACT_WIDTH_PX : FLOAT_WIDTH_PX;
+  return {
+    offsetX: width / 2,
+    offsetY: FLOAT_GRIP_TOP_PX + start.gripY,
+    width,
+    height: lastFloatHeight > 0 ? lastFloatHeight : FLOAT_PREVIEW_HEIGHT_PX,
+  };
 }
 
 /** Floating position (relative to the area, never negative) that keeps the grab point under the pointer. */
 export function floatPositionAt(
   x: number,
   y: number,
-  start: ToolbarDragStart,
+  grab: { offsetX: number; offsetY: number },
   area: AreaRect,
 ): { x: number; y: number } {
   return {
-    x: Math.max(0, x - start.offsetX - area.left),
-    y: Math.max(0, y - start.offsetY - area.top),
+    x: Math.max(0, x - grab.offsetX - area.left),
+    y: Math.max(0, y - grab.offsetY - area.top),
   };
 }

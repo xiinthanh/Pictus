@@ -4,7 +4,7 @@
   import Icon from './Icon.svelte';
   import { DEFAULT_TOOLBAR_PREFS } from './toolbarLayout';
 
-  let { ongripdown }: { ongripdown: (e: PointerEvent, toolbarRect: DOMRect) => void } = $props();
+  let { ongripdown }: { ongripdown: (e: PointerEvent, toolbarRect: DOMRect, gripRect: DOMRect) => void } = $props();
 
   let nav: HTMLElement;
   const maxLayer = $derived((app.rev, editor.grid.sz - 1));
@@ -22,7 +22,7 @@
       if (e.button !== 0) return;
       // Keeps the release on the grip even outside the window or over the drop overlay, so the drag always ends and a double-click still lands here.
       e.currentTarget.setPointerCapture(e.pointerId);
-      ongripdown(e, nav.getBoundingClientRect());
+      ongripdown(e, nav.getBoundingClientRect(), e.currentTarget.getBoundingClientRect());
     }}
     ondblclick={() => app.setToolbar({ ...DEFAULT_TOOLBAR_PREFS })}
   >
@@ -138,6 +138,8 @@
     border-left: 1px solid var(--border);
   }
   nav.dock-float {
+    /* Shrink to the floating box (max-height: 100%) so a short window scrolls the tools instead of hiding them. */
+    flex-shrink: 1;
     min-height: 0;
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -170,6 +172,8 @@
   }
   .grip {
     cursor: grab;
+    /* A touch drag on the grip moves the toolbar; without this the browser pans the nav and cancels the drag. */
+    touch-action: none;
   }
   nav:not(.horizontal) .grip :global(svg) {
     transform: rotate(90deg);

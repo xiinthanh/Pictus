@@ -28,7 +28,7 @@
   // Clamped when shown, not when saved, so the toolbar returns to its place when the window grows again.
   const floatPos = $derived(clampToArea(app.toolbar.floatX, app.toolbar.floatY, floatSize, area));
 
-  function startToolbarDrag(e: PointerEvent, toolbarRect: DOMRect) {
+  function startToolbarDrag(e: PointerEvent, toolbarRect: DOMRect, gripRect: DOMRect) {
     toolbarDrag = {
       x: e.clientX,
       y: e.clientY,
@@ -36,6 +36,9 @@
       offsetY: e.clientY - toolbarRect.top,
       width: toolbarRect.width,
       height: toolbarRect.height,
+      isHorizontal: app.toolbar.dock === 'top' || app.toolbar.dock === 'bottom',
+      gripY: e.clientY - gripRect.top,
+      pointerId: e.pointerId,
     };
   }
   const title = $derived(`${app.isDirty ? '• ' : ''}${app.docName} — Pictus`);
@@ -144,7 +147,12 @@
       </div>
     {/if}
     {#if toolbarDrag && workspace}
-      <DockZones area={workspace} start={toolbarDrag} onend={() => (toolbarDrag = null)} />
+      <DockZones
+        area={workspace}
+        start={toolbarDrag}
+        lastFloatHeight={floatSize.h}
+        onend={() => (toolbarDrag = null)}
+      />
     {/if}
   </div>
   <StatusBar />
