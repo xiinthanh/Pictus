@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/lib/core/analysis';
+import { parseBuild } from '../src/lib/core/build/ops';
+import { runBuild } from '../src/lib/core/build/run';
+import { defaultPalette } from '../src/lib/core/palette';
 import { VoxelGrid } from '../src/lib/core/grid';
 import { buildChunk, CHUNK, colorBodies, mergedBody } from '../src/lib/core/mesher';
 
@@ -42,4 +45,16 @@ describe('performance at the 128³ limit', () => {
     );
     expect(m.indices.length).toBeGreaterThan(0);
   }, 60_000);
+
+  it('runs a build just under the cell-visit limit quickly, so MCP cannot freeze the UI', () => {
+    // Hollow cylinders covering the whole grid are the costliest shape per counted cell: each one
+    // counts the full 128³ box against MAX_CELL_VISITS. Nine of them stay under the limit.
+    const ring = { op: 'cylinder', center: [64, 64], radius: 128, z_from: 0, z_to: 127, color: 1, hollow: true };
+    const ops = parseBuild([{ op: 'repeat', offset: [0, 0, 0], count: 9, ops: [ring] }], defaultPalette().length);
+    const t = performance.now();
+    runBuild(new VoxelGrid(128, 128, 128), ops);
+    const ms = performance.now() - t;
+    console.log(`build of 9 grid-wide hollow cylinders: ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(200);
+  });
 });

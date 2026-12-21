@@ -2,6 +2,8 @@
 // refused while the user is mid-drag or Pictus is busy, and validates every argument before
 // touching the model, so a rejected call changes nothing.
 import { fixThinContacts } from '../core/analysis';
+import { MAX_DEPTH, MAX_OPS, MAX_RUNS, OP_NAMES, parseBuild } from '../core/build/ops';
+import { runBuild } from '../core/build/run';
 import { MAX_DIM, type VoxelGrid } from '../core/grid';
 import { MAX_COLORS, toCss } from '../core/palette';
 import { boxCells, cellsToIndices } from '../core/tools';
@@ -146,6 +148,67 @@ const fillBox: Tool = {
   },
 };
 
+/** "1 shape", "3 shapes". */
+function counted(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/** The build language as the AI reads it: conventions first, then one line per op. */
+const BUILD_DESCRIPTION = [
+  'Builds a model from shape commands in one call, as one undo step. Prefer it over fill_box/set_voxels.',
+  'Conventions: z is up and z=0 is the ground; x and y are horizontal. Every range includes both ends. ' +
+    '"color" is a palette index (see get_model); color 0 erases, use it to cut doors and windows. ' +
+    'Ops run in order and later ops overwrite earlier ones. Cells outside the grid are dropped with a warning.',
+  'Ops (each an object with "op" and these fields; "?" = optional):',
+  '- box: from [x,y,z], to [x,y,z], color. Solid box.',
+  '- hollow_box: from, to, color, open? ["top","bottom"]. One-cell-thick shell; open removes those faces.',
+  '- line: from, to, color. 3D line whose cells always share a face (prints as one piece).',
+  '- cylinder: center [x,y], radius, z_from, z_to, color, hollow? true|false. Upright; radius 0 is a 1-cell post.',
+  '- sphere: center [x,y,z], radius, color, half? "top"|"bottom".',
+  '- roof: from [x,y], to [x,y], z, style "gable"|"hip"|"pyramid"|"flat", color, overhang? cells past the ' +
+    'footprint, ridge? "x"|"y" (gable ridge direction; default: the longer side). Solid, starts at layer z.',
+  '- stairs: from, to, dir "+x"|"-x"|"+y"|"-y", color. Solid steps rising one cell per cell along dir.',
+  '- repeat: ops [...], offset [dx,dy,dz], count. Runs ops count times, shifted by offset each time.',
+  '- mirror: axis "x"|"y", at, ops [...]. Runs ops and their mirror image across the plane axis=at ' +
+    '(at may end in .5 to mirror between two cells, e.g. at=31.5 on a 64-wide grid).',
+  `Limits: ${MAX_OPS} ops including nested ones, nesting ${MAX_DEPTH} deep, ${MAX_RUNS} shapes after expansion. ` +
+    'If any op is invalid nothing changes and the error lists every problem with its path, like ops[2].radius.',
+].join('\n');
+
+const build: Tool = {
+  name: 'build',
+  title: 'Build shapes',
+  description: BUILD_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ops: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          properties: { op: { type: 'string', enum: OP_NAMES } },
+          required: ['op'],
+        },
+      },
+    },
+    required: ['ops'],
+    additionalProperties: false,
+  },
+  run: (args, ctx) => {
+    // Checked before the ops: expanding a big build is real work, wasted if the edit is then refused.
+    refuseWhileBusy(ctx);
+    const { grid, palette } = ctx.editor;
+    const ops = parseBuild(args.ops, palette.length);
+    const result = runBuild(grid, ops);
+    const changed = edit(ctx, () => ctx.editor.apply(result.pairs));
+    const skipped = result.skipped ? ` (${result.skipped} more lay entirely outside the grid)` : '';
+    const warnings = result.warnings.length ? `\nWarnings:\n${result.warnings.map((w) => `- ${w}`).join('\n')}` : '';
+    const drew = `Drew ${counted(result.runs, 'shape')}${skipped}; changed ${counted(changed, 'cell')}.`;
+    return [text(`${drew}${undoHint(changed)}${warnings}`)];
+  },
+};
+
 const fixContacts: Tool = {
   name: 'fix_thin_contacts',
   title: 'Fix thin contacts',
@@ -245,4 +308,4 @@ const undo: Tool = {
   },
 };
 
-export const EDIT_TOOLS: Tool[] = [setVoxels, fillBox, fixContacts, newModel, setColor, undo];
+export const EDIT_TOOLS: Tool[] = [setVoxels, fillBox, build, fixContacts, newModel, setColor, undo];

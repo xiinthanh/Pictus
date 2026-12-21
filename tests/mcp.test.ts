@@ -6,6 +6,7 @@ import {
   CACHE_TTL_MS,
   handleHttp,
   decodeHeader,
+  INSTRUCTIONS,
   LEGACY_VERSIONS,
   START_MARGIN_MS,
   type HttpIn,
@@ -267,11 +268,16 @@ describe('MCP tools (registry)', () => {
       'snapshot',
       'set_voxels',
       'fill_box',
+      'build',
       'fix_thin_contacts',
       'new_model',
       'set_color',
       'undo',
     ]);
+  });
+
+  it('tells clients in the server instructions that build is an editing tool with one undo step', () => {
+    expect(INSTRUCTIONS).toMatch(/set_voxels, fill_box or build call is one undo step/);
   });
 });
 

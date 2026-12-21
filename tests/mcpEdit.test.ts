@@ -166,6 +166,68 @@ describe('fill_box', () => {
   });
 });
 
+describe('build', () => {
+  const box = (color: number) => ({ op: 'box', from: [0, 0, 0], to: [3, 2, 0], color });
+
+  it('draws the shapes and reports how many cells changed', async () => {
+    const ctx = makeCtx();
+    const out = await run('build', { ops: [box(2), { op: 'box', from: [0, 0, 1], to: [0, 0, 1], color: 5 }] }, ctx);
+    expect([filled(ctx), at(ctx, 3, 2, 0), at(ctx, 0, 0, 1)]).toEqual([13, 2, 5]);
+    expect(out).toMatch(/^Drew 2 shapes; changed 13 cells\. The user can undo it/);
+  });
+
+  it('uses the singular for one shape and one cell', async () => {
+    const out = await run('build', { ops: [{ op: 'box', from: [0, 0, 0], to: [0, 0, 0], color: 1 }] }, makeCtx());
+    expect(out).toMatch(/^Drew 1 shape; changed 1 cell\./);
+  });
+
+  it('makes one call one undo step, however many ops it has', async () => {
+    const ctx = makeCtx();
+    await run('build', { ops: [box(1), { op: 'box', from: [0, 0, 1], to: [3, 2, 1], color: 2 }] }, ctx);
+    ctx.editor.undo();
+    expect(filled(ctx)).toBe(0);
+  });
+
+  it("records the step as the AI's, so the undo tool can revert it", async () => {
+    const ctx = makeCtx();
+    await run('build', { ops: [box(1)] }, ctx);
+    await run('undo', {}, ctx);
+    expect(filled(ctx)).toBe(0);
+  });
+
+  it('changes nothing when any op is invalid and lists the problems by path', async () => {
+    const ctx = makeCtx();
+    const ops = [box(1), { op: 'sphere', center: [1, 1, 1], radius: 1, color: 99 }];
+    await expect(run('build', { ops }, ctx)).rejects.toThrow(/Nothing was built[\s\S]*ops\[1\]\.color/);
+    expect([filled(ctx), ctx.editor.history.lastUndo]).toEqual([0, null]);
+  });
+
+  it('lists the cells dropped at the grid edge as warnings', async () => {
+    const out = await run('build', { ops: [{ op: 'box', from: [0, 0, 0], to: [9, 0, 0], color: 1 }] }, makeCtx());
+    expect(out).toContain('Warnings:\n- ops[0] (box): 6 cells outside the grid were dropped.');
+  });
+
+  it('refuses while the user is drawing', async () => {
+    const ctx = makeCtx();
+    ctx.editor.beginStroke();
+    await expect(run('build', { ops: [box(1)] }, ctx)).rejects.toThrow(/user is drawing/);
+  });
+
+  it('says to retry later while the user is drawing, before checking the ops', async () => {
+    const ctx = makeCtx();
+    ctx.editor.beginStroke();
+    await expect(run('build', { ops: [{ op: 'cube' }] }, ctx)).rejects.toThrow(/user is drawing/);
+  });
+
+  it('mentions repeat copies that fell entirely outside the grid', async () => {
+    const ops = [
+      { op: 'repeat', offset: [2, 0, 0], count: 4, ops: [{ op: 'box', from: [0, 0, 0], to: [0, 0, 0], color: 1 }] },
+    ];
+    const out = await run('build', { ops }, makeCtx());
+    expect(out).toMatch(/^Drew 2 shapes \(2 more lay entirely outside the grid\); changed 2 cells\./);
+  });
+});
+
 describe('new_model', () => {
   it('replaces the model with an empty grid of the given size', async () => {
     const ctx = makeCtx();
@@ -296,6 +358,7 @@ describe('while Pictus is busy (dialog open, choosing a file, saving)', () => {
   it.each([
     ['set_voxels', { voxels: [[0, 0, 0, 1]] }],
     ['fill_box', { from: [0, 0, 0], to: [1, 1, 1], color: 1 }],
+    ['build', { ops: [{ op: 'box', from: [0, 0, 0], to: [1, 1, 1], color: 1 }] }],
     ['new_model', { sx: 2, sy: 2, sz: 2 }],
     ['set_color', { hex: '#000000' }],
     ['undo', {}],
