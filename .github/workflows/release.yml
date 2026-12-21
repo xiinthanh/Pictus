@@ -28,6 +28,34 @@ jobs:
             exit 1
           }
 
+      # The notes become both the release page text and what the in-app update dialog shows.
+      - name: Read release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'.TrimStart('v')
+          $lines = @(Get-Content RELEASE_NOTES.md -Encoding utf8)
+          if ($lines[0] -ne "# Pictus $tag") {
+            Write-Error "RELEASE_NOTES.md must start with '# Pictus $tag' (found '$($lines[0])'). Write this release's notes there."
+            exit 1
+          }
+          $notes = (($lines | Select-Object -Skip 1) -join "`n").Trim()
+          if ($notes -eq '' -or $notes -eq '-') {
+            Write-Error 'RELEASE_NOTES.md has no notes under its heading.'
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding utf8 -Value "body<<PICTUS_NOTES_EOF`n$notes`nPICTUS_NOTES_EOF"
+
+      - name: Check the signing key is set
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if (-not $env:KEY) {
+            Write-Error 'Secret TAURI_SIGNING_PRIVATE_KEY is missing: without it no update can be published. See hai_doc/QUY_TRINH_PHAT_HANH.md'
+            exit 1
+          }
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
@@ -45,14 +73,26 @@ jobs:
         with:
           workspaces: src-tauri
 
+      # Signs the installer and uploads latest.json, which installed copies poll for updates.
+      # The key never lives in the repo; see hai_doc/QUY_TRINH_PHAT_HANH.md.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          args: --config src-tauri/tauri.release.conf.json
+          # Users install the NSIS setup.exe, so updates must use it too (an .msi would install a second copy).
+          updaterJsonPreferNsis: true
           tagName: ${{ github.ref_name }}
           releaseName: Pictus ${{ github.ref_name }}
+          # Keep the marker line: the app shows only the notes above it (src/lib/core/update.ts).
           releaseBody: |
-            Download **Pictus_*_x64-setup.exe** below and run it to install.
+            ${{ steps.notes.outputs.body }}
+
+            <!-- install -->
+            ---
+            **New install:** download **Pictus_*_x64-setup.exe** below and run it. Installed copies update from **Help → Check for updates**.
             Windows may show a SmartScreen warning because the installer isn't code-signed: choose **More info → Run anyway**.
           releaseDraft: true
           prerelease: false

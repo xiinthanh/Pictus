@@ -28,6 +28,11 @@ export default defineConfig(
     rules: { 'no-console': 'off' },
   },
   {
+    // Release scripts are command-line tools: printing is their output.
+    files: ['scripts/**'],
+    rules: { 'no-console': 'off' },
+  },
+  {
     files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
     languageOptions: {
       parserOptions: { projectService: true, extraFileExtensions: ['.svelte'], parser: ts.parser, svelteConfig },

@@ -83,14 +83,26 @@ When you review a teammate's PR:
 
 ## 5. Releases (lead only)
 
-1. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, and merge that as a PR (`chore: release v0.2.0`).
+Installed copies update themselves from the latest **published** release, so publishing is the moment a release goes live. Full details (signing key, troubleshooting): [hai_doc/QUY_TRINH_PHAT_HANH.md](hai_doc/QUY_TRINH_PHAT_HANH.md).
+
+1. Bump the version and start the notes, then merge that as a PR (`chore: release v0.2.0`):
+   ```sh
+   node scripts/bump-version.mjs 0.2.0 --dry-run
+   node scripts/bump-version.mjs 0.2.0
+   ```
+   Write the release notes in `RELEASE_NOTES.md` under `# Pictus 0.2.0`. Users read them in the update dialog.
 2. Tag and push:
    ```sh
    git switch main && git pull
    git tag v0.2.0
    git push origin v0.2.0
    ```
-3. The **Release** workflow builds the installers into a **draft** GitHub Release. Check it, add notes, and publish.
+3. The **Release** workflow builds and signs the installers, and uploads them with `latest.json` into a **draft** GitHub Release. It needs the repo secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Check the draft, then publish only if it says OK:
+   ```sh
+   node scripts/verify-release.mjs v0.2.0
+   ```
+5. After publishing, update an older installed copy with **Help → Check for updates** to confirm the update works.
 
 ## 6. Getting help
 
