@@ -21,7 +21,7 @@ import { app, editor } from '$lib/state/app.svelte';
  * Marks Pictus busy while a file flow runs. AI edits are refused meanwhile, so
  * none can land between a check (unsaved changes?) and its effect (load, save).
  */
-async function whileBusy<T>(flow: () => Promise<T>): Promise<T> {
+export async function whileBusy<T>(flow: () => Promise<T>): Promise<T> {
   app.busyTasks++;
   try {
     return await flow();

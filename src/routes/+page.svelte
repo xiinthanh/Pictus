@@ -17,6 +17,10 @@
   import StatusBar from '$lib/ui/StatusBar.svelte';
   import Toolbar from '$lib/ui/Toolbar.svelte';
   import ViewportView from '$lib/ui/ViewportView.svelte';
+  import { checkForUpdates } from '$lib/updates';
+
+  /** Lets the startup file open first, so an update prompt never races it. */
+  const UPDATE_CHECK_DELAY_MS = 3000;
 
   let viewport: ViewportView | undefined = $state();
   const title = $derived(`${app.isDirty ? '• ' : ''}${app.docName} — Pictus`);
@@ -46,7 +50,11 @@
       if (p) openFile(p, true);
     });
     startAtLaunch();
+    const updateTimer = import.meta.env.DEV
+      ? undefined
+      : setTimeout(() => checkForUpdates(false), UPDATE_CHECK_DELAY_MS);
     return () => {
+      clearTimeout(updateTimer);
       unlisten?.();
       stopAtTeardown();
     };

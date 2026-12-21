@@ -1,5 +1,6 @@
 //! Pictus native shell. All editing logic lives in the TypeScript frontend;
-//! Rust only provides binary file access and the "open with" startup path.
+//! Rust only provides binary file access, the "open with" startup path and
+//! the updater/process plugins.
 
 mod mcp;
 
@@ -53,6 +54,8 @@ fn decode_hex(s: &str) -> Option<String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(mcp::McpState::default())
         .invoke_handler(tauri::generate_handler![
             read_file,

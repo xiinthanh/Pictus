@@ -3,10 +3,11 @@
   import { redo, undo } from '$lib/editing';
   import { toggleConnection } from '$lib/mcp/bridge';
   import { baseName } from '$lib/platform/files';
+  import { checkForUpdates } from '$lib/updates';
   import { app, editor } from '$lib/state/app.svelte';
   import Icon from './Icon.svelte';
 
-  let menu = $state<'file' | 'import' | null>(null);
+  let menu = $state<'file' | 'import' | 'help' | null>(null);
   const canUndo = $derived((app.rev, editor.history.canUndo));
   const canRedo = $derived((app.rev, editor.history.canRedo));
 
@@ -68,6 +69,17 @@
         <button onclick={() => run(importVox)}>MagicaVoxel .vox…</button>
         <div class="sep"></div>
         <button onclick={() => run(exportVox)}>Export as .vox…</button>
+      </div>
+    {/if}
+  </div>
+
+  <div class="menu-root">
+    <button class="flat" class:open={menu === 'help'} onclick={() => (menu = menu === 'help' ? null : 'help')}>
+      Help
+    </button>
+    {#if menu === 'help'}
+      <div class="dropdown">
+        <button onclick={() => run(() => checkForUpdates(true))}>Check for updates…</button>
       </div>
     {/if}
   </div>
