@@ -39,3 +39,13 @@ export function fromCss(s: string): number {
 export function luminance(c: number): number {
   return (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)) / 255;
 }
+
+/** Above this brightness a color counts as light (same cut-off as swatch labels). */
+const LIGHT_LUMINANCE = 0.6;
+export const OUTLINE_DARK = 0x111111;
+export const OUTLINE_LIGHT = 0xffffff;
+
+/** Outline color that stays visible over color `c`: dark over light, light over dark. */
+export function contrastOutline(c: number): number {
+  return luminance(c) > LIGHT_LUMINANCE ? OUTLINE_DARK : OUTLINE_LIGHT;
+}

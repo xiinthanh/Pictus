@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { EditEvent } from '$lib/core/editor';
 import type { Vec3 } from '$lib/core/grid';
 import { buildChunk, CHUNK } from '$lib/core/mesher';
+import { contrastOutline } from '$lib/core/palette';
 import { raycast, rayPlane, type RayHit } from '$lib/core/raycast';
 import { mirrorCells } from '$lib/core/tools';
 import { boxRegion, editCells, fillAt, pickAt } from '$lib/editing';
@@ -50,6 +51,7 @@ export class Viewport {
   private drag: Drag | null = null;
   private isOrbitHeld = false;
   private isFrameRequested = false;
+  private snapRaf = 0;
   private disposers: (() => void)[] = [];
   /** Called with the camera's orientation whenever the camera moves. */
   onCamera: ((q: THREE.Quaternion) => void) | null = null;
@@ -539,7 +541,7 @@ export class Viewport {
    * Cell on the plane `axis = coord` under the pointer (plane through cell centers).
    * With `shouldClamp`, positions outside the grid snap to its border; otherwise they return null.
    */
-  private planeCell(e: PointerEvent, axis: number, coord: number, shouldClamp: boolean): Vec3 | null {
+  private planeCell(e: PointerEvent, axis: number, plane: number, coord: number, shouldClamp: boolean): Vec3 | null {
     const { o, d } = this.ray(e);
     const t = rayPlane(o, d, axis, plane);
     if (t === null) return null;
@@ -614,13 +616,13 @@ export class Viewport {
     if (drag?.kind === 'stroke') {
       const c = this.planeCell(e, drag.axis, drag.plane, drag.coord, false);
       if (c) editCells([c], drag.mode);
-      this.showTarget(c);
+      // The stroke has just filled `c`, so the ghost now sits over that block.
+      this.showTarget(c, c);
       return;
     }
     const hit = this.isOrbitHeld ? null : this.hit(e);
-    if (drag?.kind === 'stroke' && hit?.cell) editCells([hit.cell], drag.mode);
     const isPlacing = app.tool === 'place' || (app.tool === 'box' && app.boxMode === 'add');
-    this.showTarget(hit ? (isPlacing ? hit.place : hit.cell) : null);
+    this.showTarget(hit ? (isPlacing ? hit.place : hit.cell) : null, hit?.cell ?? null);
   }
 
   private onUp(e: PointerEvent) {
@@ -654,7 +656,8 @@ export class Viewport {
     this.requestRender();
   }
 
-  private showTarget(cell: Vec3 | null) {
+  /** `under` is the block the ghost is drawn against; the place outline contrasts with its color. */
+  private showTarget(cell: Vec3 | null, under: Vec3 | null = null) {
     app.hover = cell;
     const cells = cell ? mirrorCells(editor.grid, [cell], app.mirror) : [];
     const tool = app.tool;
@@ -662,7 +665,7 @@ export class Viewport {
       tool === 'erase' || (tool === 'box' && app.boxMode === 'erase')
         ? COLORS.erase
         : tool === 'place' || tool === 'box'
-          ? COLORS.place
+          ? contrastOutline(this.colorAt(under))
           : COLORS.other;
     this.ghosts.forEach((g, i) => {
       const c = cells[i];
@@ -674,6 +677,12 @@ export class Viewport {
       }
     });
     this.requestRender();
+  }
+
+  /** Color of the block in `cell`, or the background when there is none. */
+  private colorAt(cell: Vec3 | null): number {
+    const index = cell ? editor.grid.get(cell[0], cell[1], cell[2]) : 0;
+    return index ? (editor.palette[index] ?? COLORS.background) : COLORS.background;
   }
 
   private setOrbitHeld(isHeld: boolean) {
